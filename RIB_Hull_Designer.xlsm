@@ -1,1 +1,219 @@
+' RIB Hull Generator
+' Simple hull form calculator for 5.1m RIB
 
+Option Explicit
+
+' Main Subroutine to generate hull points
+Sub GenerateHullPoints()
+    Dim wsInput As Worksheet, wsPoints As Worksheet
+    Dim i As Integer, j As Integer, row As Integer
+    Dim LOA As Double, Beam As Double, Draft As Double
+    Dim NumStations As Integer, NumWaterlines As Integer
+    Dim TransomDeadrise As Double, BowEntryAngle As Double
+    Dim ChineTransom As Double, ChineBow As Double
+    Dim KeelRocker As Double, SheerCurve As Double
+    
+    ' Set worksheets
+    Set wsInput = ThisWorkbook.Sheets("INPUT_PARAMETERS")
+    Set wsPoints = ThisWorkbook.Sheets("HULL_POINTS")
+    
+    ' Clear previous points
+    wsPoints.Range("A2:E1000").ClearContents
+    
+    ' Read input values
+    With wsInput
+        LOA = .Range("B4").Value
+        Beam = .Range("B5").Value
+        Draft = .Range("B7").Value
+        TransomDeadrise = .Range("B11").Value
+        BowEntryAngle = .Range("B12").Value
+        ChineTransom = .Range("B13").Value
+        ChineBow = .Range("B14").Value
+        NumStations = .Range("B16").Value
+        NumWaterlines = .Range("B17").Value
+        KeelRocker = .Range("B20").Value
+        SheerCurve = .Range("B21").Value
+    End With
+    
+    ' Convert angles to radians
+    TransomDeadrise = WorksheetFunction.Radians(TransomDeadrise)
+    BowEntryAngle = WorksheetFunction.Radians(BowEntryAngle)
+    ChineTransom = WorksheetFunction.Radians(ChineTransom)
+    ChineBow = WorksheetFunction.Radians(ChineBow)
+    
+    row = 2
+    
+    ' Generate station points
+    For i = 0 To NumStations - 1
+        Dim stationX As Double, stationRatio As Double
+        
+        ' Calculate station position (0 at transom, 1 at bow)
+        stationRatio = i / (NumStations - 1)
+        stationX = LOA * (1 - stationRatio)  ' X from transom to bow
+        
+        ' Calculate keel height with rocker
+        Dim keelZ As Double
+        keelZ = Draft * (1 - KeelRocker * stationRatio)
+        
+        ' Calculate beam at this station
+        Dim stationBeam As Double
+        stationBeam = Beam * (1 - 0.3 * stationRatio)
+        
+        ' Calculate deadrise at this station (linear interpolation)
+        Dim currentDeadrise As Double
+        currentDeadrise = TransomDeadrise + (BowEntryAngle - TransomDeadrise) * stationRatio
+        
+        ' Calculate chine position
+        Dim chineY As Double, chineZ As Double
+        chineY = stationBeam / 2
+        chineZ = keelZ + chineY * Tan(currentDeadrise)
+        
+        ' Calculate sheer position
+        Dim sheerY As Double, sheerZ As Double
+        sheerY = (Beam / 2) * (1 - 0.2 * stationRatio)
+        sheerZ = Draft + 0.6 + SheerCurve * stationRatio * 0.3
+        
+        ' Output keel point (centerline)
+        wsPoints.Cells(row, 1).Value = i
+        wsPoints.Cells(row, 2).Value = stationX
+        wsPoints.Cells(row, 3).Value = 0
+        wsPoints.Cells(row, 4).Value = keelZ
+        wsPoints.Cells(row, 5).Value = "Keel"
+        row = row + 1
+        
+        ' Output chine point (starboard)
+        wsPoints.Cells(row, 1).Value = i
+        wsPoints.Cells(row, 2).Value = stationX
+        wsPoints.Cells(row, 3).Value = chineY
+        wsPoints.Cells(row, 4).Value = chineZ
+        wsPoints.Cells(row, 5).Value = "Chine"
+        row = row + 1
+        
+        ' Output chine point (port)
+        wsPoints.Cells(row, 1).Value = i
+        wsPoints.Cells(row, 2).Value = stationX
+        wsPoints.Cells(row, 3).Value = -chineY
+        wsPoints.Cells(row, 4).Value = chineZ
+        wsPoints.Cells(row, 5).Value = "Chine"
+        row = row + 1
+        
+        ' Output sheer point (starboard)
+        wsPoints.Cells(row, 1).Value = i
+        wsPoints.Cells(row, 2).Value = stationX
+        wsPoints.Cells(row, 3).Value = sheerY
+        wsPoints.Cells(row, 4).Value = sheerZ
+        wsPoints.Cells(row, 5).Value = "Sheer"
+        row = row + 1
+        
+        ' Output sheer point (port)
+        wsPoints.Cells(row, 1).Value = i
+        wsPoints.Cells(row, 2).Value = stationX
+        wsPoints.Cells(row, 3).Value = -sheerY
+        wsPoints.Cells(row, 4).Value = sheerZ
+        wsPoints.Cells(row, 5).Value = "Sheer"
+        row = row + 1
+    Next i
+    
+    ' Generate waterline points
+    For j = 0 To NumWaterlines - 1
+        Dim waterlineZ As Double, waterRatio As Double
+        
+        waterRatio = j / (NumWaterlines - 1)
+        waterlineZ = Draft * waterRatio
+        
+        ' Generate points along waterline
+        For i = 0 To NumStations - 1
+            Dim wlX As Double, wlY As Double
+            Dim wlRatio As Double
+            
+            wlRatio = i / (NumStations - 1)
+            wlX = LOA * (1 - wlRatio)
+            
+            ' Simple waterline shape
+            wlY = (Beam / 2) * (1 - 0.3 * wlRatio) * (1 - waterRatio)
+            
+            ' Output waterline point (starboard)
+            wsPoints.Cells(row, 1).Value = -1 ' Negative for waterlines
+            wsPoints.Cells(row, 2).Value = wlX
+            wsPoints.Cells(row, 3).Value = wlY
+            wsPoints.Cells(row, 4).Value = waterlineZ
+            wsPoints.Cells(row, 5).Value = "Waterline"
+            row = row + 1
+            
+            ' Output waterline point (port)
+            wsPoints.Cells(row, 1).Value = -1
+            wsPoints.Cells(row, 2).Value = wlX
+            wsPoints.Cells(row, 3).Value = -wlY
+            wsPoints.Cells(row, 4).Value = waterlineZ
+            wsPoints.Cells(row, 5).Value = "Waterline"
+            row = row + 1
+        Next i
+    Next j
+    
+    MsgBox "Hull points generated successfully!" & vbCrLf & _
+           "Total points: " & (row - 2), vbInformation
+End Sub
+
+' Reset to default values
+Sub ResetToDefaults()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("INPUT_PARAMETERS")
+    
+    With ws
+        .Range("B4").Value = .Range("C4").Value
+        .Range("B5").Value = .Range("C5").Value
+        .Range("B6").Value = .Range("C6").Value
+        .Range("B7").Value = .Range("C7").Value
+        .Range("B8").Value = .Range("C8").Value
+        .Range("B11").Value = .Range("C11").Value
+        .Range("B12").Value = .Range("C12").Value
+        .Range("B13").Value = .Range("C13").Value
+        .Range("B14").Value = .Range("C14").Value
+        .Range("B16").Value = .Range("C16").Value
+        .Range("B17").Value = .Range("C17").Value
+        .Range("B20").Value = .Range("C20").Value
+        .Range("B21").Value = .Range("C21").Value
+    End With
+    
+    MsgBox "Reset to default 5.1m RIB values", vbInformation
+End Sub
+
+' Export points to CSV for SolidWorks
+Sub ExportToCSV()
+    Dim wsPoints As Worksheet
+    Dim csvContent As String
+    Dim i As Long, lastRow As Long
+    
+    Set wsPoints = ThisWorkbook.Sheets("HULL_POINTS")
+    
+    ' Find last row with data
+    lastRow = wsPoints.Cells(wsPoints.Rows.Count, "A").End(xlUp).Row
+    
+    If lastRow < 2 Then
+        MsgBox "No points to export. Please generate hull points first.", vbExclamation
+        Exit Sub
+    End If
+    
+    ' Build CSV content
+    For i = 1 To lastRow
+        csvContent = csvContent & _
+            wsPoints.Cells(i, 2).Value & "," & _
+            wsPoints.Cells(i, 3).Value & "," & _
+            wsPoints.Cells(i, 4).Value & vbCrLf
+    Next i
+    
+    ' Save to file
+    Dim filePath As String
+    filePath = Application.GetSaveAsFilename( _
+        InitialFileName:="RIB_Hull_Points.csv", _
+        FileFilter:="CSV Files (*.csv), *.csv", _
+        Title:="Export Hull Points to CSV")
+    
+    If filePath <> "False" Then
+        Open filePath For Output As #1
+        Print #1, "X,Y,Z" & vbCrLf & csvContent
+        Close #1
+        
+        MsgBox "Points exported to:" & vbCrLf & filePath, vbInformation
+    End If
+End Sub
